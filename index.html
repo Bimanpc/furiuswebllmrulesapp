@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>XP Paint + AI (Single File)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  /* Windows XP–style theme */
+  :root {
+    --xp-blue: #245edb;
+    --xp-blue-light: #5b86e5;
+    --xp-title-gradient-top: #2a7bd0;
+    --xp-title-gradient-bottom: #1b55b9;
+    --xp-bg: #ece9d8;
+    --xp-panel: #f1f1f1;
+    --xp-border: #8a8a8a;
+    --xp-btn-face: #e4e4e4;
+    --xp-btn-highlight: #ffffff;
+    --xp-btn-shadow: #7f7f7f;
+    --xp-green: #49a749;
+    --xp-red: #cc4b4b;
+    --xp-yellow: #e3b221;
+  }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--xp-bg);
+    font-family: "Tahoma", "MS Sans Serif", Arial, sans-serif;
+  }
+
+  /* Window frame */
+  .xp-window {
+    width: 100%;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    border: 1px solid #545454;
+    box-shadow: 0 0 0 1px #ffffff inset;
+    background: var(--xp-bg);
+  }
+  .xp-titlebar {
+    background: linear-gradient(to bottom, var(--xp-title-gradient-top), var(--xp-title-gradient-bottom));
+    color: #fff;
+    padding: 4px 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+  }
+  .xp-titlebar .title {
+    font-weight: bold;
+    text-shadow: 1px 1px 0 rgba(0,0,0,.3);
+  }
+  .xp-titlebar .controls {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+  .xp-btn {
+    border: 1px solid var(--xp-border);
+    background: var(--xp-btn-face);
+    box-shadow:
+      inset 1px 1px 0 0 var(--xp-btn-highlight),
+      inset -1px -1px 0 0 var(--xp-btn-shadow);
+    padding: 2px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .xp-btn:active {
+    box-shadow:
+      inset 1px 1px 0 0 var(--xp-btn-shadow),
+      inset -1px -1px 0 0 var(--xp-btn-highlight);
+  }
+
+  /* Menu bar */
+  .xp-menubar {
+    background: var(--xp-panel);
+    border-bottom: 1px solid #b0b0b0;
+    display: flex;
+    gap: 12px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+  .xp-menu-item {
+    padding: 2px 6px;
+    cursor: default;
+    border: 1px solid transparent;
+  }
+  .xp-menu-item:hover {
+    border: 1px solid #9a9a9a;
+    background: #dcdcdc;
+  }
+
+  /* Toolbar */
+  .toolbar {
+    background: var(--xp-panel);
+    border-bottom: 1px solid #b0b0b0;
+    padding: 6px;
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .tool-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .tool {
+    border: 1px solid var(--xp-border);
+    background: var(--xp-btn-face);
+    box-shadow:
+      inset 1px 1px 0 0 var(--xp-btn-highlight),
+      inset -1px -1px 0 0 var(--xp-btn-shadow);
+    padding: 4px 6px;
+    cursor: pointer;
+  }
+  .tool.active {
+    outline: 2px solid var(--xp-blue);
+    outline-offset: -2px;
+    background: #dfe7fb;
+  }
+  .color-swatch {
+    width: 18px; height: 18px;
+    border: 1px solid #333;
+    cursor: pointer;
+  }
+  .color-swatch.active {
+    outline: 2px solid var(--xp-blue);
+    outline-offset: -2px;
+  }
+  input[type="range"] {
+    width: 120px;
+  }
+  input[type="text"], select {
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+
+  /* Main area: tools + canvas + AI panel */
+  .main {
+    display: grid;
+    grid-template-columns: 180px 1fr 280px;
+    gap: 6px;
+    padding: 6px;
+    height: calc(100vh - 120px);
+    box-sizing: border-box;
+  }
+  .panel {
+    background: #fff;
+    border: 1px solid #8a8a8a;
+    box-shadow: 0 0 0 1px #fff inset;
+    overflow: auto;
+  }
+  .panel-title {
+    background: #e0dfd6;
+    border-bottom: 1px solid #b0b0b0;
+    padding: 4px 6px;
+    font-weight: bold;
+    user-select: none;
+  }
+  .tools-panel { padding: 6px; }
+  .ai-panel { display: grid; grid-template-rows: auto 1fr auto; }
+  .ai-body { padding: 6px; overflow: auto; }
+  .ai-input { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px; border-top: 1px solid #b0b0b0; }
+
+  /* Canvas container */
+  .canvas-wrap {
+    background: #ffffff url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="8" height="8" fill="%23f3f3f3"/><rect x="8" width="8" height="8" fill="%23e9e9e9"/><rect y="8" width="8" height="8" fill="%23e9e9e9"/><rect x="8" y="8" width="8" height="8" fill="%23f3f3f3"/></svg>') repeat;
+    border: 1px solid #8a8a8a;
+    box-shadow: 0 0 0 1px #fff inset;
+    position: relative;
+  }
+  canvas {
+    background: #ffffff;
+    image-rendering: pixelated; /* nostalgic crispness */
+    cursor: crosshair;
+    display: block;
+    margin: 12px;
+    box-shadow: 0 0 0 1px #8a8a8a, 0 0 0 2px #fff inset;
+  }
+
+  /* Status bar */
+  .statusbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 3px 6px;
+    border-top: 1px solid #b0b0b0;
+    background: #e0dfd6;
+    font-size: 12px;
+  }
+  .status-item {
+    border-left: 1px solid #b0b0b0;
+    padding-left: 8px;
+  }
+
+  /* Chat bubbles */
+  .msg {
+    margin: 6px 0;
+    display: grid;
+    gap: 2px;
+  }
+  .msg .role {
+    font-weight: bold;
+    color: #333;
+  }
+  .msg .content {
+    background: #f7f7f7;
+    border: 1px solid #b0b0b0;
+    padding: 6px;
+    border-radius: 4px;
+    white-space: pre-wrap;
+  }
+
+  /* Small helpers */
+  .hidden { display: none !important; }
+  .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<div class="xp-window">
+  <!-- Title bar -->
+  <div class="xp-titlebar">
+    <span class="title">Paint — XP Edition + AI</span>
+    <div class="controls">
+      <button class="xp-btn" title="Minimize">_</button>
+      <button class="xp-btn" title="Maximize">▢</button>
+      <button class="xp-btn" title="Close">X</button>
+    </div>
+  </div>
+
+  <!-- Menu bar -->
+  <div class="xp-menubar">
+    <div class="xp-menu-item" id="menu-new">File</div>
+    <div class="xp-menu-item" id="menu-edit">Edit</div>
+    <div class="xp-menu-item" id="menu-view">View</div>
+    <div class="xp-menu-item" id="menu-help">Help</div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="tool-group">
+      <button class="tool active" data-tool="brush">Brush</button>
+      <button class="tool" data-tool="line">Line</button>
+      <button class="tool" data-tool="rect">Rect</button>
+      <button class="tool" data-tool="ellipse">Ellipse</button>
+      <button class="tool" data-tool="fill">Fill</button>
+      <button class="tool" data-tool="text">Text</button>
+      <button class="tool" data-tool="eraser">Eraser</button>
+    </div>
+
+    <div class="tool-group">
+      <span>Size</span>
+      <input type="range" id="size" min="1" max="64" value="8" />
+      <span id="size-label">8 px</span>
+    </div>
+
+    <div class="tool-group">
+      <span>Color</span>
+      <div class="color-swatch active" style="background:#000000" data-color="#000000" title="Black"></div>
+      <div class="color-swatch" style="background:#ff0000" data-color="#ff0000" title="Red"></div>
+      <div class="color-swatch" style="background:#00aa00" data-color="#00aa00" title="Green"></div>
+      <div class="color-swatch" style="background:#0000ff" data-color="#0000ff" title="Blue"></div>
+      <div class="color-swatch" style="background:#ffff00" data-color="#ffff00" title="Yellow"></div>
+      <div class="color-swatch" style="background:#ffffff;border:1px solid #999" data-color="#ffffff" title="White"></div>
+      <input type="text" id="custom-color" value="#333399" size="8" title="Custom HEX" />
+    </div>
+
+    <div class="tool-group">
+      <button class="xp-btn" id="undo">Undo</button>
+      <button class="xp-btn" id="redo">Redo</button>
+      <button class="xp-btn" id="clear">Clear</button>
+      <button class="xp-btn" id="load">Load</button>
+      <button class="xp-btn" id="save">Save</button>
+    </div>
+
+    <div class="tool-group">
+      <select id="canvas-size">
+        <option value="640x480">640 x 480</option>
+        <option value="800x600">800 x 600</option>
+        <option value="1024x768" selected>1024 x 768</option>
+      </select>
+      <button class="xp-btn" id="resize">Resize</button>
+    </div>
+  </div>
+
+  <!-- Main area -->
+  <div class="main">
+    <!-- Tools side panel -->
+    <div class="panel">
+      <div class="panel-title">Tools</div>
+      <div class="tools-panel">
+        <div><strong>Tip:</strong> Right-click draws with secondary color (eraser uses white).</div>
+        <hr />
+        <div><strong>Shapes:</strong> Hold Shift for perfect circles/squares.</div>
+        <div><strong>Line:</strong> Hold Shift for straight axis lines.</div>
+        <div><strong>Text:</strong> Click canvas to place; type then press Enter.</div>
+        <div><strong>Fill:</strong> Flood-fills similar colors (tolerance slider below).</div>
+        <hr />
+        <div class="tool-group">
+          <span><strong>Tolerance:</strong></span>
+          <input type="range" id="tolerance" min="0" max="64" value="8" />
+          <span id="tol-label">8</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="canvas-wrap">
+      <canvas id="canvas" width="1024" height="768"></canvas>
+    </div>
+
+    <!-- AI Panel -->
+    <div class="panel ai-panel">
+      <div class="panel-title">AI assistant</div>
+      <div class="ai-body" id="chat">
+        <div class="msg">
+          <div class="role">System</div>
+          <div class="content">Describe what you want to draw, ask for color palette ideas, or get step-by-step guidance.</div>
+        </div>
+      </div>
+      <div class="ai-input">
+        <input type="text" id="prompt" placeholder="e.g., Suggest a calming XP-style color palette for a seaside scene" />
+        <button class="xp-btn" id="ask">Ask</button>
+      </div>
+      <div style="padding:6px;border-top:1px solid #b0b0b0;display:flex;gap:6px;align-items:center;">
+        <span><strong>Endpoint:</strong></span>
+        <input type="text" id="endpoint" value="http://localhost:11434/api/generate" size="28" title="LLM HTTP endpoint" />
+        <span><strong>Model:</strong></span>
+        <input type="text" id="model" value="llama3" size="10" />
+        <button class="xp-btn" id="apply-endpoint">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <div><strong>Tool:</strong> <span id="status-tool">Brush</span></div>
+    <div class="status-item"><strong>Color:</strong> <span id="status-color">#000000</span></div>
+    <div class="status-item"><strong>Size:</strong> <span id="status-size">8</span> px</div>
+    <div class="spacer"></div>
+    <div class="status-item"><strong>Pos:</strong> <span id="status-pos">0,0</span></div>
+  </div>
+</div>
+
+<script>
+/* Basic XP Paint + AI — single-file, no dependencies
+   Tested on modern browsers; designed to stay simple enough for legacy setups.
+   For Windows XP-era browsers, you may need polyfills; the core logic avoids ES6-only features. */
+
+/* Canvas setup */
+var canvas = document.getElementById('canvas');
+var ctx = canvas.getContext('2d');
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+
+var currentTool = 'brush';
+var drawing = false;
+var startX = 0, startY = 0;
+var colorPrimary = '#000000';
+var colorSecondary = '#ffffff';
+var brushSize = 8;
+var tolerance = 8;
+
+var undoStack = [];
+var redoStack = [];
+
+/* Utilities */
+function saveState(stack) {
+  try {
+    stack.push(canvas.toDataURL('image/png'));
+    // cap stack size for memory
+    if (stack.length > 50) stack.shift();
+  } catch (e) { /* dataURL may fail on very old browsers */ }
+}
+function loadState(dataURL) {
+  var img = new Image();
+  img.onload = function() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img, 0, 0);
+  };
+  img.src = dataURL;
+}
+function pushUndo() { saveState(undoStack); redoStack.length = 0; }
+
+function updateStatusPos(x, y) {
+  document.getElementById('status-pos').textContent = Math.max(0, x) + ',' + Math.max(0, y);
+}
+function setActiveTool(name) {
+  currentTool = name;
+  document.getElementById('status-tool').textContent = name.charAt(0).toUpperCase() + name.slice(1);
+  Array.prototype.forEach.call(document.querySelectorAll('.tool'), function(btn){
+    btn.classList.toggle('active', btn.getAttribute('data-tool') === name);
+  });
+}
+function hexToRGB(hex) {
+  var h = hex.replace('#','');
+  if (h.length === 3) h = h.split('').map(function(c){ return c+c; }).join('');
+  var r = parseInt(h.substr(0,2),16),
+      g = parseInt(h.substr(2,2),16),
+      b = parseInt(h.substr(4,2),16);
+  return [r,g,b];
+}
+
+/* Drawing helpers */
+function drawLine(x1, y1, x2, y2, color, size) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+function drawRect(x1, y1, x2, y2, color, size, fill) {
+  ctx.lineWidth = size;
+  ctx.strokeStyle = color;
+  var w = x2 - x1, h = y2 - y1;
+  if (fill) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, y1, w, h);
+  } else {
+    ctx.strokeRect(x1, y1, w, h);
+  }
+}
+function drawEllipse(x1, y1, x2, y2, color, size, fill) {
+  var rx = Math.abs(x2 - x1) / 2;
+  var ry = Math.abs(y2 - y1) / 2;
+  var cx = Math.min(x1, x2) + rx;
+  var cy = Math.min(y1, y2) + ry;
+  ctx.beginPath();
+  if (ctx.ellipse) {
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+  } else {
+    // Approximate for very old canvases
+    for (var t=0; t<=Math.PI*2; t+=0.01) {
+      var dx = cx + rx*Math.cos(t), dy = cy + ry*Math.sin(t);
+      if (t === 0) ctx.moveTo(dx, dy); else ctx.lineTo(dx, dy);
+    }
+  }
+  ctx.lineWidth = size;
+  ctx.strokeStyle = color;
+  if (fill) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  } else {
+    ctx.stroke();
+  }
+}
+
+/* Flood fill (simple tolerance-based) */
+function colorMatch(a, b, tol) {
+  return Math.abs(a[0]-b[0]) <= tol &&
+         Math.abs(a[1]-b[1]) <= tol &&
+         Math.abs(a[2]-b[2]) <= tol;
+}
+function floodFill(x, y, target, replacement, tol) {
+  var img = ctx.getImageData(0,0,canvas.width,canvas.height);
+  var data = img.data;
+  var w = img.width;
+  var stack = [[x,y]];
+  var idx = (y * w + x) * 4;
+  var startColor = [data[idx], data[idx+1], data[idx+2]];
+
+  if (colorMatch(startColor, replacement, 0)) return;
+
+  function setPixel(px, py, rgb) {
+    var i = (py * w + px) * 4;
+    data[i] = rgb[0]; data[i+1] = rgb[1]; data[i+2] = rgb[2]; data[i+3] = 255;
+  }
+  function getPixel(px, py) {
+    var i = (py * w + px) * 4;
+    return [data[i], data[i+1], data[i+2]];
+  }
+
+  while (stack.length) {
+    var p = stack.pop();
+    var px = p[0], py = p[1];
+    if (px < 0 || py < 0 || px >= w || py >= img.height) continue;
+    var pc = getPixel(px, py);
+    if (colorMatch(pc, startColor, tol)) {
+      setPixel(px, py, replacement);
+      stack.push([px+1, py]);
+      stack.push([px-1, py]);
+      stack.push([px, py+1]);
+      stack.push([px, py-1]);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/* Text entry */
+var textBuffer = '';
+function placeText(x, y, color, size) {
+  var fontSize = Math.max(10, size * 2);
+  ctx.font = fontSize + "px Tahoma, Arial, sans-serif";
+  ctx.fillStyle = color;
+  ctx.fillText(textBuffer, x, y + fontSize);
+}
+
+/* Events */
+canvas.addEventListener('mousedown', function(e){
+  var rect = canvas.getBoundingClientRect();
+  startX = Math.floor(e.clientX - rect.left);
+  startY = Math.floor(e.clientY - rect.top);
+  drawing = true;
+  updateStatusPos(startX, startY);
+  pushUndo();
+
+  var useSecondary = (e.button === 2);
+  var drawColor = useSecondary ? colorSecondary : colorPrimary;
+
+  if (currentTool === 'fill') {
+    var rgb = hexToRGB(drawColor);
+    floodFill(startX, startY, null, rgb, tolerance);
+    drawing = false;
+  } else if (currentTool === 'text') {
+    textBuffer = prompt('Enter text:','Hello XP!');
+    if (textBuffer && textBuffer.length) placeText(startX, startY, drawColor, brushSize);
+    drawing = false;
+  } else if (currentTool === 'eraser') {
+    // Immediate dot to start
+    drawLine(startX, startY, startX+0.1, startY+0.1, '#ffffff', brushSize*2);
+  }
+});
+canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+canvas.addEventListener('mousemove', function(e){
+  var rect = canvas.getBoundingClientRect();
+  var x = Math.floor(e.clientX - rect.left);
+  var y = Math.floor(e.clientY - rect.top);
+  updateStatusPos(x,y);
+
+  if (!drawing) return;
+  var drawColor = (e.buttons === 2) ? colorSecondary : colorPrimary;
+
+  if (currentTool === 'brush') {
+    drawLine(startX, startY, x, y, drawColor, brushSize);
+    startX = x; startY = y;
+  } else if (currentTool === 'eraser') {
+    drawLine(startX, startY, x, y, '#ffffff', brushSize*2);
+    startX = x; startY = y;
+  } else {
+    // Preview outline (optional: skip for XP simplicity)
+  }
+});
+canvas.addEventListener('mouseup', function(e){
+  if (!drawing) return;
+  var rect = canvas.getBoundingClientRect();
+  var x = Math.floor(e.clientX - rect.left);
+  var y = Math.floor(e.clientY - rect.top);
+
+  var useSecondary = (e.button === 2);
+  var drawColor = useSecondary ? colorSecondary : colorPrimary;
+
+  if (currentTool === 'line') {
+    var straight = e.shiftKey ? (Math.abs(y - startY) < Math.abs(x - startX) ? 'h' : 'v') : '';
+    if (straight === 'h') y = startY;
+    if (straight === 'v') x = startX;
+    drawLine(startX, startY, x, y, drawColor, brushSize);
+  } else if (currentTool === 'rect') {
+    var fill = e.altKey;
+    var x1 = startX, y1 = startY, x2 = x, y2 = y;
+    if (e.shiftKey) {
+      var s = Math.min(Math.abs(x2-x1), Math.abs(y2-y1));
+      x2 = (x2 > x1) ? (x1 + s) : (x1 - s);
+      y2 = (y2 > y1) ? (y1 + s) : (y1 - s);
+    }
+    drawRect(x1, y1, x2, y2, drawColor, brushSize, fill);
+  } else if (currentTool === 'ellipse') {
+    var fill = e.altKey;
+    var x1 = startX, y1 = startY, x2 = x, y2 = y;
+    if (e.shiftKey) {
+      var s = Math.min(Math.abs(x2-x1), Math.abs(y2-y1));
+      x2 = (x2 > x1) ? (x1 + s) : (x1 - s);
+      y2 = (y2 > y1) ? (y1 + s) : (y1 - s);
+    }
+    drawEllipse(x1, y1, x2, y2, drawColor, brushSize, fill);
+  }
+  drawing = false;
+});
+
+/* Toolbar bindings */
+Array.prototype.forEach.call(document.querySelectorAll('.tool'), function(btn){
+  btn.addEventListener('click', function(){
+    setActiveTool(btn.getAttribute('data-tool'));
+  });
+});
+document.getElementById('size').addEventListener('input', function(){
+  brushSize = parseInt(this.value, 10) || 1;
+  document.getElementById('size-label').textContent = brushSize + ' px';
+  document.getElementById('status-size').textContent = brushSize;
+});
+document.getElementById('tolerance').addEventListener('input', function(){
+  tolerance = parseInt(this.value, 10) || 0;
+  document.getElementById('tol-label').textContent = tolerance;
+});
+
+Array.prototype.forEach.call(document.querySelectorAll('.color-swatch'), function(s){
+  s.addEventListener('click', function(){
+    Array.prototype.forEach.call(document.querySelectorAll('.color-swatch'), function(k){
+      k.classList.remove('active');
+    });
+    s.classList.add('active');
+    colorPrimary = s.getAttribute('data-color');
+    document.getElementById('status-color').textContent = colorPrimary;
+  });
+});
+document.getElementById('custom-color').addEventListener('change', function(){
+  var v = this.value.trim();
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
+    colorPrimary = v;
+    document.getElementById('status-color').textContent = colorPrimary;
+  } else {
+    alert('Use HEX like #336699 or #369.');
+  }
+});
+
+/* Undo/Redo/Clear */
+document.getElementById('undo').addEventListener('click', function(){
+  if (!undoStack.length) return;
+  var last = undoStack.pop();
+  saveState(redoStack);
+  loadState(last);
+});
+document.getElementById('redo').addEventListener('click', function(){
+  if (!redoStack.length) return;
+  var last = redoStack.pop();
+  saveState(undoStack);
+  loadState(last);
+});
+document.getElementById('clear').addEventListener('click', function(){
+  pushUndo();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+});
+
+/* Load/Save */
+document.getElementById('load').addEventListener('click', function(){
+  var input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = function(){
+    var file = input.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        pushUndo();
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+  input.click();
+});
+document.getElementById('save').addEventListener('click', function(){
+  var url = canvas.toDataURL('image/png');
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'xp-paint.png';
+  a.click();
+});
+
+/* Canvas resize */
+document.getElementById('resize').addEventListener('click', function(){
+  var v = document.getElementById('canvas-size').value;
+  var parts = v.split('x');
+  var w = parseInt(parts[0],10), h = parseInt(parts[1],10);
+  // preserve current image
+  var img = ctx.getImageData(0,0,canvas.width,canvas.height);
+  canvas.width = w; canvas.height = h;
+  ctx.putImageData(img, 0, 0);
+});
+
+/* Mouse position in status */
+canvas.addEventListener('mouseleave', function(){ document.getElementById('status-pos').textContent = '—'; });
+
+/* AI panel — simple endpoint contract
+   POST to endpoint with {prompt, model} or any compatible schema.
+   Adjust payload to match your backend. */
+var endpointInput = document.getElementById('endpoint');
+var modelInput = document.getElementById('model');
+var currentEndpoint = endpointInput.value;
+var currentModel = modelInput.value;
+
+document.getElementById('apply-endpoint').addEventListener('click', function(){
+  currentEndpoint = endpointInput.value;
+  currentModel = modelInput.value;
+  addMsg('System', 'Endpoint applied: ' + currentEndpoint + ' (model: ' + currentModel + ')');
+});
+
+document.getElementById('ask').addEventListener('click', function(){
+  var prompt = document.getElementById('prompt').value.trim();
+  if (!prompt) return;
+  addMsg('You', prompt);
+  // Minimal fetch; adapt to your LLM server schema.
+  try {
+    fetch(currentEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: currentModel,
+        prompt: prompt,
+        stream: false
+      })
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      var text = res.response || res.text || JSON.stringify(res);
+      addMsg('AI', text);
+      // Optional: parse palette suggestions like #RRGGBB and add quick swatches
+      var hexes = (text.match(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})/g) || []).slice(0,6);
+      if (hexes.length) {
+        addMsg('System', 'Detected colors: ' + hexes.join(', '));
+      }
+    })
+    .catch(function(err){
+      addMsg('System', 'AI error: ' + (err && err.message ? err.message : String(err)));
+    });
+  } catch (e) {
+    addMsg('System', 'AI call failed: ' + e.message);
+  }
+});
+
+function addMsg(role, content) {
+  var chat = document.getElementById('chat');
+  var m = document.createElement('div');
+  m.className = 'msg';
+  var r = document.createElement('div');
+  r.className = 'role';
+  r.textContent = role;
+  var c = document.createElement('div');
+  c.className = 'content';
+  c.textContent = content;
+  m.appendChild(r); m.appendChild(c);
+  chat.appendChild(m);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+/* Keyboard shortcuts */
+document.addEventListener('keydown', function(e){
+  if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); document.getElementById('undo').click(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); document.getElementById('redo').click(); }
+  if (e.key === 'b') setActiveTool('brush');
+  if (e.key === 'l') setActiveTool('line');
+  if (e.key === 'r') setActiveTool('rect');
+  if (e.key === 'e') setActiveTool('ellipse');
+  if (e.key === 'f') setActiveTool('fill');
+  if (e.key === 't') setActiveTool('text');
+  if (e.key === 'x') setActiveTool('eraser');
+});
+
+/* Initialize defaults */
+(function init(){
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  document.getElementById('status-color').textContent = colorPrimary;
+  document.getElementById('status-size').textContent = brushSize;
+})();
+</script>
+</body>
+</html>
